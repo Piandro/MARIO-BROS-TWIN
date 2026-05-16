@@ -1,0 +1,891 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Super Multiverse Ultimate - Unique Final Boss Update</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; touch-action: none; }
+        body { background: #000; font-family: 'Arial', sans-serif; overflow: hidden; width: 100vw; height: 100vh; display: flex; flex-direction: column; justify-content: center; align-items: center; }
+        
+        #game-container { position: relative; width: 100%; height: 100%; display: flex; overflow: hidden; background: #000; }
+        canvas { display: block; background: transparent; }
+        
+        #ui-layer { position: absolute; top: 15px; left: 15px; color: white; font-size: 14px; font-weight: bold; text-shadow: 2px 2px #000; pointer-events: none; line-height: 1.5; z-index: 10; }
+        #boss-ui { display: none; color: #ff3333; margin-top: 5px; font-size: 16px; background: rgba(0,0,0,0.6); padding: 4px 8px; border-radius: 4px; border: 1px solid #ff3333; }
+        
+        #skin-menu-container { position: absolute; top: 15px; right: 15px; z-index: 20; background: rgba(0,0,0,0.85); padding: 8px 12px; border-radius: 8px; border: 2px solid #fff; display: flex; flex-direction: column; gap: 4px; width: 220px; }
+        #skin-menu-container label { color: #fff; font-size: 10px; font-weight: bold; text-transform: uppercase; letter-spacing: 1px; }
+        #char-select { padding: 6px; font-size: 12px; font-weight: bold; background: #222; color: #fff; border: 2px solid #555; border-radius: 4px; outline: none; cursor: pointer; }
+
+        #controls { position: absolute; bottom: 20px; left: 0; width: 100%; display: flex; justify-content: space-between; padding: 0 30px; pointer-events: none; z-index: 10; }
+        .btn-group { display: flex; gap: 15px; pointer-events: auto; }
+        .btn { width: 65px; height: 65px; background: rgba(255, 255, 255, 0.35); border: 3px solid #fff; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 24px; color: #fff; font-weight: bold; box-shadow: 0 4px 6px rgba(0,0,0,0.3); }
+        .btn:active { background: rgba(255, 255, 255, 0.7); transform: scale(0.9); }
+        #btn-action { background: rgba(255, 68, 68, 0.6); border-color: #ff3333; }
+
+        @media (orientation: portrait) {
+            #game-container { flex-direction: column; }
+            canvas { width: 100% !important; height: auto !important; aspect-ratio: 2 / 1; }
+            #controls { position: relative; bottom: 0; flex-grow: 1; width: 100%; display: flex; flex-direction: row; justify-content: space-between; align-items: center; padding: 20px; background: #111; border-top: 4px solid #333; }
+            .btn { width: 70px; height: 70px; }
+            #skin-menu-container { top: auto; bottom: 120px; left: 15px; right: 15px; width: auto; }
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <canvas id="gameCanvas" width="800" height="400"></canvas>
+    
+    <div id="ui-layer">
+        STAGE: <span id="stage-num">1/10</span> | <span id="stage-name" style="color:#00ffcc;">Loading...</span><br>
+        SCORE: <span id="score">0</span> | HERO: <span id="char-name" style="color:#fcc42c;">LEON S. K.</span><br>
+        SKILL: <span id="skill-desc" style="color:#ff66cc;">HANDGUN</span> (CD: <span id="skill-cd">READY</span>)<br>
+        STATUS: <span id="status-effect" style="color:#00ff00;">NORMAL</span><br>
+        PROGRESS: <span id="progress-val">0%</span>
+        <div id="boss-ui"><span id="boss-title">⚠️ BOSS CHASE:</span> HP: <span id="boss-hp">45</span></div>
+    </div>
+
+    <div id="skin-menu-container">
+        <label for="char-select">Pilih Hero & Pasangan:</label>
+        <select id="char-select" onchange="changeCharacter(this.value)">
+            <optgroup label="❤️ Resident Evil Couple">
+                <option value="leon" selected>Leon S. Kennedy</option>
+                <option value="ada">Ada Wong</option>
+            </optgroup>
+            <optgroup label="❤️ Batman Couple">
+                <option value="batman">Batman</option>
+                <option value="catwoman">Catwoman</option>
+            </optgroup>
+            <optgroup label="❤️ Titans Couple">
+                <option value="nightwing">Nightwing</option>
+                <option value="starfire">Starfire</option>
+            </optgroup>
+            <optgroup label="❤️ Avatar Fire Couple">
+                <option value="zuko">Zuko</option>
+                <option value="mai">Mai</option>
+            </optgroup>
+            <optgroup label="❤️ Nintendo Classic Couple">
+                <option value="mario">Mario</option>
+                <option value="peach">Princess Peach</option>
+            </optgroup>
+        </select>
+    </div>
+    
+    <div id="controls">
+        <div class="btn-group">
+            <div class="btn" id="btn-left">◀</div>
+            <div class="btn" id="btn-down">▼</div>
+            <div class="btn" id="btn-right">▶</div>
+        </div>
+        <div class="btn-group">
+            <div class="btn" id="btn-action">F</div>
+            <div class="btn" id="btn-jump">▲</div>
+        </div>
+    </div>
+</div>
+
+<script>
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+const container = document.getElementById("game-container");
+
+let score = 0;
+let currentStage = 1;
+const maxStages = 10;
+let gameOver = false;
+let gameWon = false;
+let cameraX = 0;
+let animationTimer = 0;
+let isDying = false;
+let deathTimer = 0;
+let skillCooldownTimer = 0;
+let buffTimer = 0;
+let activeBuffType = "none"; 
+
+let inBonusRoom = false;
+let savedMainCameraX = 0;
+let savedMainPlayerX = 0;
+let savedMainPlayerY = 0;
+let pipeExitTargetX = 0; 
+let pipeTransitionTimer = 0;
+let pipeTransitionMode = "none";
+
+let cloudAssets = [
+    { x: 100, y: 40, w: 60, speed: 0.15 },
+    { x: 400, y: 70, w: 90, speed: 0.1 },
+    { x: 700, y: 30, w: 50, speed: 0.2 },
+    { x: 1000, y: 60, w: 80, speed: 0.08 }
+];
+
+const characterSkins = {
+    leon: { name: "LEON S. K.", speed: 0.18, maxSpeed: 2.1, jumpForce: -4.5, holdJumpForce: -0.32, maxJumpTime: 15, baseGravity: 0.22, floatGravity: 0.10, friction: 0.85, skillName: "MATILDA SHOT", cooldown: 200, bossType: "nemesis" },
+    ada: { name: "ADA WONG", speed: 0.20, maxSpeed: 2.3, jumpForce: -4.3, holdJumpForce: -0.34, maxJumpTime: 14, baseGravity: 0.21, floatGravity: 0.09, friction: 0.86, skillName: "HOOKSHOT MELLESAT", cooldown: 250, bossType: "nemesis" },
+    batman: { name: "BATMAN", speed: 0.16, maxSpeed: 1.9, jumpForce: -4.0, holdJumpForce: -0.30, maxJumpTime: 16, baseGravity: 0.22, floatGravity: 0.04, friction: 0.83, skillName: "BATARANG SLASH", cooldown: 200, bossType: "joker" },
+    catwoman: { name: "CATWOMAN", speed: 0.22, maxSpeed: 2.5, jumpForce: -5.0, holdJumpForce: -0.36, maxJumpTime: 16, baseGravity: 0.23, floatGravity: 0.09, friction: 0.87, skillName: "WHIP SHOCK", cooldown: 150, bossType: "joker" },
+    nightwing: { name: "NIGHTWING", speed: 0.21, maxSpeed: 2.4, jumpForce: -4.8, holdJumpForce: -0.35, maxJumpTime: 15, baseGravity: 0.22, floatGravity: 0.07, friction: 0.86, skillName: "ESCRIMA BOUNCE", cooldown: 250, bossType: "deathstroke" },
+    starfire: { name: "STARFIRE", speed: 0.18, maxSpeed: 2.2, jumpForce: -4.2, holdJumpForce: -0.32, maxJumpTime: 17, baseGravity: 0.20, floatGravity: 0.03, friction: 0.85, skillName: "STARBOLT BURST", cooldown: 250, bossType: "deathstroke" },
+    zuko: { name: "ZUKO", speed: 0.19, maxSpeed: 2.3, jumpForce: -4.6, holdJumpForce: -0.33, maxJumpTime: 15, baseGravity: 0.22, floatGravity: 0.08, friction: 0.85, skillName: "FIREBLAST EXPLODE", cooldown: 250, bossType: "ozai" },
+    mai: { name: "MAI", speed: 0.20, maxSpeed: 2.4, jumpForce: -4.4, holdJumpForce: -0.32, maxJumpTime: 14, baseGravity: 0.21, floatGravity: 0.08, friction: 0.87, skillName: "STILETTO THROW", cooldown: 120, bossType: "ozai" },
+    mario: { name: "MARIO", speed: 0.17, maxSpeed: 2.0, jumpForce: -4.6, holdJumpForce: -0.36, maxJumpTime: 16, baseGravity: 0.24, floatGravity: 0.11, friction: 0.84, skillName: "SUPER FIREBALL", cooldown: 200, bossType: "bowser" },
+    peach: { name: "PRINCESS PEACH", speed: 0.15, maxSpeed: 1.8, jumpForce: -3.8, holdJumpForce: -0.28, maxJumpTime: 18, baseGravity: 0.19, floatGravity: 0.02, friction: 0.84, skillName: "HEART EXPLOSION", cooldown: 300, bossType: "bowser" }
+};
+
+// Database Karakteristik Masing-Masing Final Boss
+const bossDatabase = {
+    nemesis: { name: "👹 NEMESIS (RE)", width: 85, height: 110, hp: 50, colPrimary: "#2c3e50", colSecondary: "#7f8c8d", bulletType: "rocket" },
+    joker: { name: "🃏 THE JOKER (DC)", width: 65, height: 95, hp: 40, colPrimary: "#8e44ad", colSecondary: "#2ecc71", bulletType: "card" },
+    deathstroke: { name: "⚔️ DEATHSTROKE", width: 70, height: 98, hp: 45, colPrimary: "#d35400", colSecondary: "#2c3e50", bulletType: "dagger" },
+    ozai: { name: "🔥 FIRELORD OZAI", width: 75, height: 100, hp: 55, colPrimary: "#c0392b", colSecondary: "#f1c40f", bulletType: "fireblast" },
+    bowser: { name: "🐢 BOWSER (MARIO)", width: 100, height: 100, hp: 45, colPrimary: "#27ae60", colSecondary: "#e67e22", bulletType: "fireball" }
+};
+
+let currentSkin = "leon";
+const player = { 
+    x: 100, y: 200, width: 30, height: 44, baseHeight: 44, crouchHeight: 22,
+    velocityX: 0, velocityY: 0, speed: 0.18, maxSpeed: 2.1, friction: 0.85, 
+    baseGravity: 0.22, floatGravity: 0.10, jumpForce: -4.5, holdJumpForce: -0.32,
+    grounded: false, isCrouching: false, facing: "right", isJumping: false, jumpCounter: 0, maxJumpTime: 15
+};
+
+const keys = { left: false, right: false, up: false, down: false };
+
+const stageThemes = {
+    1: { name: "Raccoon City Outskirts", bg: "#1a0f2e", ground: "#4a2c6d", topGround: "#00ffcc", brick: "#2d164d", type: "re", length: 2800 },
+    2: { name: "Raccoon Downtown Lab", bg: "#0d201f", ground: "#16504e", topGround: "#39ff14", brick: "#0b2b2a", type: "re", length: 3000 },
+    3: { name: "Gotham Asylum Block", bg: "#0b131a", ground: "#223a4d", topGround: "#ff0055", brick: "#12202c", type: "gotham", length: 3200 },
+    4: { name: "Gotham Neon Skyscraper", bg: "#050515", ground: "#1c1c44", topGround: "#00ffff", brick: "#0d0d26", type: "gotham", length: 3400 },
+    5: { name: "Tamaran Purple Sky", bg: "#36004d", ground: "#8400b8", topGround: "#ff00ff", brick: "#510071", type: "tamaran", length: 3500 },
+    6: { name: "Citadel Cosmic Runway", bg: "#120024", ground: "#41006f", topGround: "#ffff00", brick: "#250041", type: "tamaran", length: 3600 },
+    7: { name: "Fire Nation Outer Gates", bg: "#3a0505", ground: "#8c1c1c", topGround: "#ff5500", brick: "#590b0b", type: "fire", length: 3800 },
+    8: { name: "The Boiling Rock Volcano", bg: "#1f0000", ground: "#570000", topGround: "#ffaa00", brick: "#380000", type: "fire", length: 4000 },
+    9: { name: "Mushroom Hill Area 1-1", bg: "#5c94fc", ground: "#d77b34", topGround: "#6abe30", brick: "#b83c1b", type: "mario", length: 4200 },
+    10: { name: "The Multiverse Nexus Arena", bg: "#09090f", ground: "#1e272c", topGround: "#e74c3c", brick: "#111619", type: "nexus", length: 2000 }
+};
+
+let platforms = []; let coins = []; let enemies = []; let projectiles = [];
+let mainLevelData = {}; let flagPole = { x: 0, y: 0, width: 10, height: 200 };
+
+// Object Boss dinamis
+let boss = { x: 1200, y: 260, width: 90, height: 100, speed: 1.1, direction: -1, hp: 45, maxHp: 45, active: false, velocityY: 0, grounded: true, shootTimer: 0, jumpTimer: 0, id: "bowser" };
+let bossFireballs = []; let floatingTexts = [];
+
+function changeCharacter(skinKey) {
+    currentSkin = skinKey;
+    resetBuffs();
+    const stats = characterSkins[skinKey];
+    player.speed = stats.speed; player.maxSpeed = stats.maxSpeed; 
+    player.jumpForce = stats.jumpForce; player.holdJumpForce = stats.holdJumpForce;
+    player.maxJumpTime = stats.maxJumpTime; player.baseGravity = stats.baseGravity; player.floatGravity = stats.floatGravity; player.friction = stats.friction;
+    document.getElementById("char-name").innerText = stats.name;
+    document.getElementById("skill-desc").innerText = stats.skillName;
+    skillCooldownTimer = 0; document.getElementById("skill-cd").innerText = "READY";
+    
+    // Kalau ganti karakter pas di Stage 10, Boss langsung ganti tipe secara realtime!
+    if (currentStage === 10 && boss.active) {
+        initBossForStage10();
+    }
+}
+
+function resetBuffs() {
+    activeBuffType = "none"; buffTimer = 0;
+    const stats = characterSkins[currentSkin];
+    player.maxSpeed = stats.maxSpeed; player.jumpForce = stats.jumpForce;
+    document.getElementById("status-effect").innerText = "NORMAL"; document.getElementById("status-effect").style.color = "#00ff00";
+}
+
+function triggerMysteryBlockEffect() {
+    let msg = "";
+    if (currentSkin === "leon" || currentSkin === "ada") { skillCooldownTimer = 0; msg = "AMMO REFILL! SKILL READY"; } 
+    else if (currentSkin === "batman" || currentSkin === "catwoman") { score += 500; msg = "TECH UPGRADE! +500 SCORE"; } 
+    else if (currentSkin === "nightwing" || currentSkin === "starfire") { let count = enemies.length; enemies = []; score += count * 200; msg = "TITAN BLAST! BOARD CLEARED"; } 
+    else if (currentSkin === "zuko" || currentSkin === "mai") { activeBuffType = "speed"; buffTimer = 300; player.maxSpeed = characterSkins[currentSkin].maxSpeed * 1.6; msg = "FIRE RAGE! SPEED UP"; } 
+    else if (currentSkin === "mario" || currentSkin === "peach") { activeBuffType = "jump"; buffTimer = 300; player.jumpForce = characterSkins[currentSkin].jumpForce * 1.30; msg = "SUPER MUSHROOM! HIGH JUMP"; }
+    floatingTexts.push({ x: player.x, y: player.y - 20, text: msg, life: 60 });
+}
+
+function executeActiveSkill() {
+    if (isDying || gameOver || gameWon || skillCooldownTimer > 0 || pipeTransitionMode !== "none") return;
+    let dir = player.facing === "right" ? 1 : -1;
+    let sx = player.x + (dir === 1 ? player.width + 4 : -12);
+    let sy = player.y + (player.isCrouching ? 10 : 16);
+
+    switch(currentSkin) {
+        case "leon": projectiles.push({ x: sx, y: sy, vx: dir * 7, vy: 0, r: 4, col: "#ffff00", type: "std" }); break;
+        case "ada": player.velocityX = dir * 9; projectiles.push({ x: player.x, y: player.y, vx: 0, vy: 0, r: 15, col: "rgba(255,0,50,0.4)", type: "fx", life: 12 }); break;
+        case "batman": projectiles.push({ x: sx, y: sy, vx: dir * 5, vy: 0, r: 8, col: "#333", type: "batarang" }); break;
+        case "catwoman": projectiles.push({ x: player.x + (dir * 40), y: sy, vx: dir * 1, vy: 0, r: 25, col: "rgba(0,255,255,0.3)", type: "fx", life: 8 });
+            enemies.forEach((e, i) => { if(Math.abs(e.x - player.x) < 80) { enemies.splice(i,1); score += 200; } }); break;
+        case "nightwing": projectiles.push({ x: sx, y: sy, vx: dir * 5.5, vy: -1.5, r: 6, col: "#00aaff", type: "bounce", b: 0 }); break;
+        case "starfire": projectiles.push({ x: sx, y: sy, vx: dir * 6, vy: 0, r: 10, col: "#00ff66", type: "std" }); break;
+        case "zuko": projectiles.push({ x: sx, y: sy, vx: dir * 4.5, vy: 0, r: 20, col: "#ff4500", type: "fx", life: 15 }); break;
+        case "mai": projectiles.push({ x: sx, y: sy, vx: dir * 9, vy: 0, r: 3, col: "#eee", type: "std" }); break;
+        case "mario": projectiles.push({ x: sx, y: sy, vx: dir * 4.5, vy: 0.8, r: 6, col: "#ff3300", type: "bounce", b: 0 }); break;
+        case "peach": projectiles.push({ x: sx, y: sy, vx: dir * 3.5, vy: 0, r: 18, col: "#ff66cc", type: "fx", life: 20 }); break;
+    }
+    skillCooldownTimer = characterSkins[currentSkin].cooldown;
+}
+
+function enterSecretBonusRoom(entryPipeX) {
+    pipeTransitionMode = "entering"; 
+    pipeTransitionTimer = 40; 
+    player.velocityX = 0; 
+    player.velocityY = 0;
+    
+    // Simpan data level utama asli lu
+    mainLevelData = { 
+        platforms: [...platforms], 
+        coins: [...coins], 
+        enemies: [...enemies], 
+        flagPole: {...flagPole} 
+    };
+    savedMainCameraX = cameraX;
+    
+    // DEFAULT TARGET (Jika tidak ditemukan pipa biasa di depan)
+    pipeExitTargetX = entryPipeX + 200; 
+
+    // CARI PIPA BIASA (bukan secretPipe) YANG BERADA DI DEPAN PLAYER
+    for (let i = 0; i < platforms.length; i++) {
+        let p = platforms[i];
+        if (p.type === "pipe" && p.x > entryPipeX) {
+            pipeExitTargetX = p.x; // Set koordinat keluar di pipa hijau ini
+            break; // Ambil pipa biasa pertama yang terdekat di depan
+        }
+    }
+}
+
+function generateBonusRoomLayout() {
+    inBonusRoom = true;
+    platforms = [];
+    coins = [];
+    enemies = [];
+    cameraX = 0;
+    player.x = 60;
+    player.y = 100;
+
+    // === TAMBAHIN 2 BARIS INI: PEMALANG DI UJUNG KIRI & KANAN MAP ===
+    platforms.push({ x: -20, y: 0, width: 20, height: 400, type: "solidBlock" }); // Pemalang Kiri
+    platforms.push({ x: 1000, y: 0, width: 20, height: 400, type: "solidBlock" }); // Pemalang Kanan
+    // ===============================================================
+
+    // Sisa kode asli lu ke bawah jangan diubah:
+    platforms.push({ x: 0, y: 360, width: 1000, height: 40, type: "ground" });
+    
+    for (let row = 0; row < 3; row++) {
+        for (let col = 0; col < 20; col++) {
+            coins.push({ x: 200 + (col * 30), y: 160 + (row * 35) });
+        }
+    }
+    platforms.push({ x: 850, y: 280, width: 50, height: 80, type: "exitPipe" });
+}
+
+function exitSecretBonusRoom() { pipeTransitionMode = "exiting"; pipeTransitionTimer = 40; player.velocityX = 0; player.velocityY = 0; }
+
+function restoreMainLevel() {
+    inBonusRoom = false;
+    platforms = mainLevelData.platforms;
+    coins = mainLevelData.coins;
+    enemies = mainLevelData.enemies;
+    flagPole = mainLevelData.flagPole;
+    
+    // Set posisi player pas di atas pipa hijau biasa (target teleport)
+    player.x = pipeExitTargetX + 7; // Tengah-tengah pipa
+    player.y = 220; // Ketinggian aman di atas pipa biasa (tidak masuk/jatuh)
+    player.velocityY = 0;
+    player.velocityX = 0;
+    
+    // Sesuaikan kamera utama agar fokus ke area pipa baru
+    if (player.x > canvas.width / 2) {
+        let limitCam = stageThemes[currentStage].length;
+        cameraX = Math.min(player.x - canvas.width / 2, limitCam - canvas.width);
+    } else {
+        cameraX = 0;
+    }
+}
+
+// FUNGSI INISIALISASI BOS SESUAI HERO YANG DIPILIH
+function initBossForStage10() {
+    let bossId = characterSkins[currentSkin].bossType || "bowser";
+    let bData = bossDatabase[bossId];
+    
+    boss.id = bossId;
+    boss.width = bData.width;
+    boss.height = bData.height;
+    boss.hp = bData.hp;
+    boss.maxHp = bData.hp;
+    boss.x = 1200;
+    boss.y = 360 - bData.height; 
+    boss.active = true;
+    boss.shootTimer = 0;
+    boss.jumpTimer = 0;
+    boss.speed = bossId === "deathstroke" ? 1.7 : 1.1; // Deathstroke gerakannya lebih lincah!
+
+    document.getElementById("boss-ui").style.display = "block";
+    document.getElementById("boss-title").innerText = `⚠️ ENEMY: ${bData.name}`;
+    document.getElementById("boss-hp").innerText = boss.hp;
+}
+
+function buildLevel() {
+    inBonusRoom = false; pipeTransitionMode = "none";
+    platforms = []; coins = []; enemies = []; projectiles = []; bossFireballs = []; floatingTexts = [];
+    cameraX = 0; player.x = 100; player.y = 200; player.velocityX = 0; player.velocityY = 0;
+    player.isCrouching = false; player.height = player.baseHeight; isDying = false; gameOver = false; boss.active = false;
+    player.isJumping = false; player.jumpCounter = 0; resetBuffs();
+
+    let theme = stageThemes[currentStage];
+    container.style.background = theme.bg;
+    document.getElementById("stage-num").innerText = `${currentStage}/10`;
+    document.getElementById("stage-name").innerText = theme.name;
+    document.getElementById("score").innerText = score;
+    document.getElementById("boss-ui").style.display = "none";
+
+    platforms.push({ x: 0, y: 360, width: 500, height: 40, type: "ground" });
+    let cx = 500;
+    let secretPipePlaced = false;
+
+    if (currentStage !== 10) {
+        while (cx < theme.length - 400) {
+            let gap = 70 + Math.floor(Math.random() * 50);
+            let gw = 150 + Math.floor(Math.random() * 150);
+            let choice = Math.floor(Math.random() * 4);
+            cx += gap;
+
+            if (choice === 0) {
+                platforms.push({ x: cx, y: 360, width: gw, height: 40, type: "ground" });
+                platforms.push({ x: cx + 30, y: 290, width: 100, height: 25, type: "brick" }); // Jebakan wajib jongkok
+                coins.push({ x: cx + 45, y: 330 }, { x: cx + 75, y: 330 });
+                cx += gw;
+            } else if (choice === 1) {
+                platforms.push({ x: cx, y: 360, width: gw, height: 40, type: "ground" });
+                if (!secretPipePlaced && cx > 800) {
+                    platforms.push({ x: cx + 50, y: 280, width: 44, height: 80, type: "secretPipe" }); secretPipePlaced = true;
+                } else {
+                    platforms.push({ x: cx + 50, y: 300, width: 44, height: 60, type: "pipe" });
+                }
+                platforms.push({ x: cx + 55, y: 190, width: 32, height: 32, type: "mystery" }); cx += gw;
+            } else if (choice === 2) {
+                platforms.push({ x: cx, y: 360, width: 180, height: 40, type: "ground" });
+                for(let i=0; i<3; i++) { platforms.push({ x: cx + 30 + (i*30), y: 330 - (i*30), width: 30, height: 30 + (i*30), type: "solidBlock" }); }
+                cx += 180;
+            } else {
+                platforms.push({ x: cx, y: 260, width: 120, height: 20, type: "brick" });
+                platforms.push({ x: cx, y: 195, width: 120, height: 20, type: "brick" }); // Lorong sempit
+                coins.push({ x: cx + 20, y: 235 }, { x: cx + 50, y: 235 }); cx += 140;
+            }
+        }
+        platforms.push({ x: cx, y: 360, width: 450, height: 40, type: "ground" });
+        flagPole.x = cx + 200; flagPole.y = 160;
+
+        let eType = theme.type;
+        enemies.push({ x: 400, y: 300, width: 32, height: 32, speed: 0.6, direction: -1, velocityY: 0, kind: eType });
+        enemies.push({ x: 800, y: 300, width: 32, height: 32, speed: 0.7, direction: -1, velocityY: 0, kind: eType });
+        if(theme.length > 3000) { enemies.push({ x: 1800, y: 300, width: 32, height: 32, speed: 0.75, direction: -1, velocityY: 0, kind: eType }); }
+    } else {
+        // ARENA FINAL STAGE 10
+        platforms.push({ x: 0, y: 360, width: 2000, height: 40, type: "ground" });
+        platforms.push({ x: 400, y: 240, width: 400, height: 20, type: "brick" });
+        platforms.push({ x: 950, y: 240, width: 200, height: 20, type: "brick" });
+        initBossForStage10();
+    }
+}
+
+function collideSolid(obj, target) {
+    if (obj.x < target.x + target.width && obj.x + obj.width > target.x && obj.y < target.y + target.height && obj.y + obj.height > target.y) {
+        let ox = Math.min(obj.x + obj.width - target.x, target.x + target.width - obj.x);
+        let oy = Math.min(obj.y + obj.height - target.y, target.y + target.height - obj.y);
+        if (ox < oy) {
+            if (obj.x + obj.width / 2 < target.x + target.width / 2) { obj.x -= ox; return "left"; } else { obj.x += ox; return "right"; }
+        } else {
+            if (obj.y + obj.height / 2 < target.y + target.height / 2) {
+                obj.y -= oy; obj.velocityY = 0; if(obj === player) { player.grounded = true; player.isJumping = false; } if(obj === boss) boss.grounded = true; return "top";
+            } else { 
+                obj.y += oy; obj.velocityY = 0.5; if(obj === player) { player.isJumping = false; }
+                if (obj === player && target.type === "mystery") { target.type = "emptyMystery"; triggerMysteryBlockEffect(); }
+                return "bottom"; 
+            }
+        }
+    }
+    return null;
+}
+
+function isCeilingObstructed() {
+    let checkY = player.y - (player.baseHeight - player.crouchHeight);
+    for (let p of platforms) {
+        if (p.type !== "ground" && player.x < p.x + p.width && player.x + player.width > p.x && checkY < p.y + p.height && player.y > p.y) return true;
+    }
+    return false;
+}
+
+function update() {
+    if (isDying) {
+        player.velocityY += 0.20; player.y += player.velocityY; deathTimer++;
+        if (deathTimer > 100 || player.y > canvas.height + 50) { isDying = false; gameOver = true; } return;
+    }
+    if (gameOver || gameWon) return;
+
+    if (pipeTransitionMode !== "none") {
+        pipeTransitionTimer--;
+        if (pipeTransitionMode === "entering") { player.y += 1; if (pipeTransitionTimer <= 0) { pipeTransitionMode = "none"; generateBonusRoomLayout(); } } 
+        else if (pipeTransitionMode === "exiting") { player.y -= 1; if (pipeTransitionTimer <= 0) { pipeTransitionMode = "none"; restoreMainLevel(); } }
+        return; 
+    }
+
+    animationTimer++;
+    if (buffTimer > 0) {
+        buffTimer--; document.getElementById("status-effect").innerText = activeBuffType.toUpperCase() + " BUFF (" + Math.ceil(buffTimer/60) + "s)"; document.getElementById("status-effect").style.color = "#ffff00";
+        if (buffTimer <= 0) resetBuffs();
+    }
+
+    if (skillCooldownTimer > 0) { skillCooldownTimer--; document.getElementById("skill-cd").innerText = Math.ceil(skillCooldownTimer / 60) + "s"; } 
+    else { document.getElementById("skill-cd").innerText = "READY"; }
+
+    cloudAssets.forEach(c => { c.x -= c.speed; if(c.x + c.w < 0) c.x = canvas.width + 100; });
+
+    let theme = stageThemes[currentStage];
+    let pct = inBonusRoom ? 50 : Math.min(100, Math.floor((player.x / (theme.length - 300)) * 100));
+    document.getElementById("progress-val").innerText = Math.max(0, pct) + "%";
+
+    if (keys.down && player.grounded) {
+        if (!player.isCrouching) { player.isCrouching = true; player.height = player.crouchHeight; player.y += (player.baseHeight - player.crouchHeight); }
+    } else {
+        if (player.isCrouching && !isCeilingObstructed()) { player.isCrouching = false; player.y -= (player.baseHeight - player.crouchHeight); player.height = player.baseHeight; }
+    }
+
+    let moveSpeed = player.isCrouching ? player.speed * 0.6 : player.speed;
+    let maxMoveSpeed = player.isCrouching ? player.maxSpeed * 0.6 : player.maxSpeed;
+
+    if (keys.left) { player.velocityX -= moveSpeed; if (player.velocityX < -maxMoveSpeed) player.velocityX = -maxMoveSpeed; player.facing = "left"; } 
+    else if (keys.right) { player.velocityX += moveSpeed; if (player.velocityX > maxMoveSpeed) player.velocityX = maxMoveSpeed; player.facing = "right"; } 
+    else { player.velocityX *= player.friction; if (Math.abs(player.velocityX) < 0.1) player.velocityX = 0; }
+
+    if (keys.up && !player.isCrouching) {
+        if (player.grounded) { player.velocityY = player.jumpForce; player.grounded = false; player.isJumping = true; player.jumpCounter = 0; } 
+        else if (player.isJumping) { player.jumpCounter++; if (player.jumpCounter < player.maxJumpTime) player.velocityY += player.holdJumpForce; else player.isJumping = false; }
+    } else { player.isJumping = false; }
+
+    let grav = player.baseGravity; if (player.velocityY > 0 && keys.up) grav = characterSkins[currentSkin].floatGravity; player.velocityY += grav;
+    player.x += player.velocityX; if(player.x < 0) player.x = 0;
+    platforms.forEach(p => { if(p.type !== "ground") collideSolid(player, p); });
+
+    player.y += player.velocityY; player.grounded = false;
+    platforms.forEach(p => {
+        if(p.type === "ground") {
+            if (player.x < p.x + p.width && player.x + player.width > p.x && player.y + player.height >= p.y && player.y + player.height - player.velocityY <= p.y + 12) { player.y = p.y - player.height; player.velocityY = 0; player.grounded = true; }
+        } else { 
+            let colSide = collideSolid(player, p); 
+            if (p.type === "secretPipe" && colSide === "top" && keys.down) enterSecretBonusRoom(p.x);
+            if (p.type === "exitPipe" && colSide === "top" && keys.down) exitSecretBonusRoom();
+        }
+    });
+
+    let limitCam = inBonusRoom ? 1000 : theme.length;
+    if (player.x > canvas.width / 2 && player.x < limitCam - canvas.width / 2) { cameraX = player.x - canvas.width / 2; }
+
+    projectiles.forEach((f, fi) => {
+        f.x += f.vx; f.y += f.vy;
+        if (f.type === "bounce") {
+            f.vy += 0.12; platforms.forEach(p => { if (f.x > p.x && f.x < p.x + p.width && f.y > p.y && f.y < p.y + p.height) { f.vy = -2.5; f.b++; } });
+            if (f.b > 3) projectiles.splice(fi, 1);
+        } else if (f.type === "fx") { f.life--; if (f.life <= 0) projectiles.splice(fi, 1); }
+
+        enemies.forEach((e, ei) => {
+            if (f.x > e.x && f.x < e.x + e.width && f.y > e.y && f.y < e.y + e.height) { enemies.splice(ei, 1); score += 200; document.getElementById("score").innerText = score; if (f.type !== "batarang") projectiles.splice(fi, 1); }
+        });
+
+        if (boss.active && f.x > boss.x && f.x < boss.x + boss.width && f.y > boss.y && f.y < boss.y + boss.height) {
+            boss.hp -= (characterSkins[currentSkin].style === "fire") ? 2 : 1; projectiles.splice(fi, 1);
+            document.getElementById("boss-hp").innerText = boss.hp;
+            if (boss.hp <= 0) { boss.active = false; gameWon = true; }
+        }
+    });
+
+    coins.forEach((c, i) => { if (player.x < c.x + 16 && player.x + player.width > c.x && player.y < c.y + 16 && player.y + player.height > c.y) { coins.splice(i, 1); score += 100; document.getElementById("score").innerText = score; } });
+
+    enemies.forEach((e, i) => {
+        e.velocityY += 0.20; e.y += e.velocityY; e.x += e.speed * e.direction;
+        platforms.forEach(p => { if (e.x < p.x + p.width && e.x + e.width > p.x && e.y + e.height >= p.y && e.y + e.height - e.velocityY <= p.y + 8) { e.y = p.y - e.height; e.velocityY = 0; } });
+        if (e.x < cameraX - 100 || e.x > cameraX + canvas.width + 400) e.direction *= -1;
+
+        if (player.x < e.x + e.width && player.x + player.width > e.x && player.y < e.y + e.height && player.y + player.height > e.y) {
+            if (player.velocityY > 0 && player.y + player.height - player.velocityY <= e.y + 12) { enemies.splice(i, 1); player.velocityY = -4.8; score += 200; } 
+            else { isDying = true; player.velocityY = -6.0; }
+        }
+    });
+
+    // LOGIKA PERILAKU DAN POLA SERANGAN FINAL BOSS YANG DINAMIS
+    if (boss.active && !inBonusRoom) {
+        boss.velocityY += 0.20; boss.y += boss.velocityY; boss.grounded = false;
+        platforms.forEach(p => collideSolid(boss, p));
+        
+        boss.x += boss.speed * boss.direction;
+        if (boss.x < cameraX + 80 || boss.x > cameraX + 700) boss.direction *= -1;
+        
+        boss.shootTimer++;
+        // Pola Serangan Berdasarkan Karakteristik Senjata Bos
+        let bData = bossDatabase[boss.id];
+        let shootInterval = boss.id === "nemesis" ? 60 : 90; // Nemesis nembak roket lebih cepat
+
+        if (boss.shootTimer > shootInterval) {
+            let bDir = player.x < boss.x ? -1 : 1;
+            let bulletColor = "#ff2200";
+            
+            if (bData.bulletType === "card") bulletColor = "#00ffcc"; // Joker kartu neon
+            if (bData.bulletType === "rocket") bulletColor = "#ffcc00"; // Nemesis Rocket
+            if (bData.bulletType === "dagger") bulletColor = "#bdc3c7"; // Deathstroke dagger
+
+            bossFireballs.push({
+                x: boss.x + (bDir === 1 ? boss.width : -20),
+                y: boss.y + boss.height / 3,
+                width: bData.bulletType === "rocket" ? 30 : 18,
+                height: bData.bulletType === "rocket" ? 14 : 14,
+                vx: bDir * (boss.id === "nemesis" ? 5.5 : 4.0),
+                type: bData.bulletType
+            });
+            boss.shootTimer = 0;
+        }
+
+        boss.jumpTimer++;
+        let jumpInterval = boss.id === "deathstroke" ? 80 : 140; // Deathstroke rajin melompat gesit
+        if (boss.jumpTimer > jumpInterval && boss.grounded) {
+            boss.velocityY = boss.id === "joker" ? -5.5 : -7.5;
+            boss.grounded = false; boss.jumpTimer = 0;
+        }
+
+        // Update Proyektil Peluru Bos
+        bossFireballs.forEach((bf, bfi) => {
+            bf.x += bf.vx;
+            // Khusus kartu Joker, dia jalannya mantul naik turun biar ribet dihindari
+            if (bf.type === "card") {
+                if(!bf.vy) bf.vy = 2;
+                bf.y += bf.vy;
+                if(bf.y > 340 || bf.y < 150) bf.vy *= -1;
+            }
+
+            if (player.x < bf.x + bf.width && player.x + player.width > bf.x && player.y < bf.y + bf.height && player.y + player.height > bf.y) {
+                isDying = true; player.velocityY = -6.0;
+            }
+            if(bf.x < cameraX - 100 || bf.x > cameraX + 900) bossFireballs.splice(bfi, 1);
+        });
+
+        // Tabrakan Player langsung dengan tubuh Bos
+        if (player.x < boss.x + boss.width && player.x + player.width > boss.x && player.y < boss.y + boss.height && player.y + player.height > boss.y) {
+            if (player.velocityY > 0 && player.y + player.height - player.velocityY <= boss.y + 20) {
+                boss.hp -= 1; player.velocityY = -5.2;
+                document.getElementById("boss-hp").innerText = boss.hp;
+                if (boss.hp <= 0) { boss.active = false; gameWon = true; }
+            } else { isDying = true; player.velocityY = -6.0; }
+        }
+    }
+
+    if (player.y > canvas.height + 20) { isDying = true; player.velocityY = -4.5; }
+    if (!inBonusRoom && currentStage !== 10 && player.x >= flagPole.x) { currentStage += 1; buildLevel(); }
+
+    floatingTexts.forEach((t, i) => { t.y -= 0.5; t.life--; if (t.life <= 0) floatingTexts.splice(i, 1); });
+}
+
+// DESAIN VISUAL PIXEL-ART KHUSUS UNTUK MASING-MASING FINAL BOSS
+function drawUniqueBoss(ctx, b) {
+    ctx.save();
+    let bData = bossDatabase[b.id];
+    let anim = Math.sin(animationTimer * 0.1) * 3;
+
+    // Balik arah visual mengikuti pergerakan jalan bos
+    if (b.direction === 1) {
+        ctx.translate(b.x + b.width/2, b.y + b.height/2); ctx.scale(-1, 1); ctx.translate(-(b.x + b.width/2), -(b.y + b.height/2));
+    }
+
+    switch(b.id) {
+        case "nemesis":
+            // Badan Jas Kulit Hitam Besar
+            ctx.fillStyle = "#1c1c24"; ctx.fillRect(b.x, b.y + 25, b.width, b.height - 25);
+            // Detail Tali Sabuk / Pengikat Armor
+            ctx.fillStyle = "#555"; ctx.fillRect(b.x, b.y + 45, b.width, 10); ctx.fillRect(b.x, b.y + 70, b.width, 10);
+            // Kepala Hancur Seram Tanpa Kulit
+            ctx.fillStyle = "#a93226"; ctx.fillRect(b.x + 20, b.y + anim, 45, 28);
+            ctx.fillStyle = "#bdc3c7"; ctx.fillRect(b.x + 15, b.y + 10 + anim, 10, 8); // Jahitan/Gigi terlihat
+            // Bazooka di Bahu
+            ctx.fillStyle = "#2c3e50"; ctx.fillRect(b.x - 15, b.y + 28, 45, 18);
+            break;
+
+        case "joker":
+            // Celana Putih/Ungu
+            ctx.fillStyle = "#4a235a"; ctx.fillRect(b.x + 12, b.y + 55, b.width - 24, b.height - 55);
+            // Jas Ungu Nyentrik Joker
+            ctx.fillStyle = "#6c3483"; ctx.fillRect(b.x, b.y + 22, b.width, 35);
+            // Kemeja Hijau/Dasi Kuning di Dalam
+            ctx.fillStyle = "#27ae60"; ctx.fillRect(b.x + 22, b.y + 22, 20, 15);
+            ctx.fillStyle = "#f1c40f"; ctx.fillRect(b.x + 30, b.y + 25, 5, 12);
+            // Kepala Putih & Rambut Hijau Badut
+            ctx.fillStyle = "#2ecc71"; ctx.fillRect(b.x + 15, b.y - 4 + anim, 35, 12); // Rambut
+            ctx.fillStyle = "#f4f6f6"; ctx.fillRect(b.x + 18, b.y + 6 + anim, 28, 18); // Muka Make-up
+            ctx.fillStyle = "#e74c3c"; ctx.fillRect(b.x + 22, b.y + 18 + anim, 20, 4); // Senyum Lebar Merah
+            break;
+
+        case "deathstroke":
+            // Sisi Biru Gelap
+            ctx.fillStyle = "#1a252f"; ctx.fillRect(b.x, b.y + 20, b.width/2, b.height - 20);
+            // Sisi Oranye Garang
+            ctx.fillStyle = "#d35400"; ctx.fillRect(b.x + b.width/2, b.y + 20, b.width/2, b.height - 20);
+            // Sabuk Amunisi Silang
+            ctx.fillStyle = "#f39c12"; ctx.fillRect(b.x, b.y + 40, b.width, 8);
+            // Topeng Belah Dua Khas Slade Wilson
+            ctx.fillStyle = "#2c3e50"; ctx.fillRect(b.x + 18, b.y + anim, 17, 24); // Kiri Hitam
+            ctx.fillStyle = "#e67e22"; ctx.fillRect(b.x + 35, b.y + anim, 17, 24); // Kanan Oranye
+            ctx.fillStyle = "#fff"; ctx.fillRect(b.x + 24, b.y + 8 + anim, 5, 3); // Satu mata menyala
+            break;
+
+        case "ozai":
+            // Jubah Panjang Merah Kerajaan Api
+            ctx.fillStyle = "#781010"; ctx.fillRect(b.x, b.y + 20, b.width, b.height - 20);
+            ctx.fillStyle = "#cb4335"; ctx.fillRect(b.x + 10, b.y + 20, b.width - 20, b.height - 20);
+            // Armor Bahu & Ornamen Emas Bangsawan
+            ctx.fillStyle = "#f1c40f"; ctx.fillRect(b.x - 4, b.y + 20, b.width + 8, 8);
+            // Muka & Rambut Hitam Ikat Atas Panjang
+            ctx.fillStyle = "#111"; ctx.fillRect(b.x + 22, b.y - 6 + anim, 30, 16); // Sanggul rambut Raja
+            ctx.fillStyle = "#f5cba7"; ctx.fillRect(b.x + 20, b.y + 6 + anim, 35, 20);
+            ctx.fillStyle = "#111"; ctx.fillRect(b.x + 20, b.y + 20 + anim, 35, 8); // Jenggot lancip
+            break;
+
+        case "bowser":
+            // Cangkang Berduri Hijau Tradisional Bowser
+            ctx.fillStyle = "#1e8449"; ctx.fillRect(b.x, b.y + 20, b.width - 15, b.height - 20);
+            ctx.fillStyle = "#f4d03f"; ctx.fillRect(b.x + 15, b.y + 30, b.width - 15, b.height - 30); // Perut besar
+            // Kepala Naga Oranye Bertanduk
+            ctx.fillStyle = "#d35400"; ctx.fillRect(b.x + 40, b.y + anim, 50, 35);
+            ctx.fillStyle = "#ea2027"; ctx.fillRect(b.x + 45, b.y - 8 + anim, 15, 12); // Rambut punk merah
+            ctx.fillStyle = "#f7f9f9"; ctx.fillRect(b.x + 35, b.y + 2 + anim, 10, 10); // Tanduk putih
+            break;
+    }
+    ctx.restore();
+}
+
+function drawPlayerGrid(skin, px, py) {
+    let hOffset = player.isCrouching ? 14 : 0;
+    let bodyH = player.isCrouching ? 8 : 15;
+    
+    if(skin === "leon") {
+        ctx.fillStyle = "#d2b48c"; ctx.fillRect(px + 6, py + hOffset, 18, 14); // Muka/Rambut Leon
+        ctx.fillStyle = "#5c4033"; ctx.fillRect(px + 5, py + 14, 20, bodyH); // Jaket Cokelat
+        if(!player.isCrouching) { ctx.fillStyle = "#111"; ctx.fillRect(px + 8, py + 29, 14, 15); }
+    } else if(skin === "ada") {
+        // --- ADALAH WONG UPDATE FIX ---
+        ctx.fillStyle = "#f5cba7"; ctx.fillRect(px + 8, py + hOffset + 3, 14, 9); // Kulit Muka Putih/Cream
+        ctx.fillStyle = "#111"; ctx.fillRect(px + 8, py + hOffset, 14, 4); // Rambut Bob Hitam khas Ada
+        ctx.fillStyle = "#cc0000"; ctx.fillRect(px + 5, py + 14, 18, bodyH + 5); // Gaun Cheongsam Merah Ikonik
+        if(!player.isCrouching) { ctx.fillStyle = "#f5cba7"; ctx.fillRect(px + 8, py + 34, 13, 10); } // Kaki
+    } else if(skin === "batman") {
+        ctx.fillStyle = "#222"; ctx.fillRect(px + 6, py + hOffset, 18, 12); 
+        ctx.fillStyle = "#111"; ctx.fillRect(px + 4, py + 14, 22, bodyH); 
+        if(!player.isCrouching) { ctx.fillStyle = "#111"; ctx.fillRect(px + 7, py + 30, 16, 14); }
+    } else if(skin === "catwoman") {
+        ctx.fillStyle = "#333"; ctx.fillRect(px + 6, py + hOffset, 18, 12); 
+        ctx.fillStyle = "#222"; ctx.fillRect(px + 5, py + 14, 19, bodyH); 
+        if(!player.isCrouching) { ctx.fillStyle = "#111"; ctx.fillRect(px + 8, py + 30, 13, 14); }
+    } else if(skin === "nightwing") {
+        ctx.fillStyle = "#111"; ctx.fillRect(px + 7, py + hOffset, 16, 12); 
+        ctx.fillStyle = "#111"; ctx.fillRect(px + 5, py + 14, 20, bodyH); 
+        if(!player.isCrouching) { ctx.fillStyle = "#222"; ctx.fillRect(px + 7, py + 30, 15, 14); }
+    } else if(skin === "starfire") {
+        ctx.fillStyle = "#ff0066"; ctx.fillRect(px + 3, py + hOffset - 2, 24, 14); 
+        ctx.fillStyle = "#660099"; ctx.fillRect(px + 5, py + 13, 19, bodyH); 
+        if(!player.isCrouching) { ctx.fillStyle = "#ffaa66"; ctx.fillRect(px + 8, py + 29, 13, 15); }
+    } else if(skin === "zuko") {
+        ctx.fillStyle = "#111"; ctx.fillRect(px + 8, py + hOffset, 14, 8); 
+        ctx.fillStyle = "#800000"; ctx.fillRect(px + 4, py + 14, 22, bodyH); 
+        if(!player.isCrouching) { ctx.fillStyle = "#4a0d0d"; ctx.fillRect(px + 7, py + 31, 15, 13); }
+    } else if(skin === "mai") {
+        ctx.fillStyle = "#111"; ctx.fillRect(px + 7, py + hOffset, 16, 10);
+        ctx.fillStyle = "#2b0505"; ctx.fillRect(px + 5, py + 14, 20, bodyH); 
+        if(!player.isCrouching) { ctx.fillStyle = "#111"; ctx.fillRect(px + 7, py + 32, 15, 12); }
+    } else if(skin === "mario") {
+        ctx.fillStyle = "#ff0000"; ctx.fillRect(px + 6, py + hOffset, 18, 8); 
+        ctx.fillStyle = "#0000ff"; ctx.fillRect(px + 5, py + 14, 20, bodyH + 10); 
+    } else if(skin === "peach") {
+        ctx.fillStyle = "#ffcc00"; ctx.fillRect(px + 4, py + hOffset - 2, 22, 12); 
+        ctx.fillStyle = "#ff99cc"; ctx.fillRect(px + 2, py + 13, 26, bodyH + 10);
+    }
+}
+
+function drawCustomEnemy(ctx, e) {
+    let anim = (Math.floor(animationTimer / 12) % 2) * 1.5;
+    ctx.save();
+    if (e.kind === "re") {
+        ctx.fillStyle = "#557a46"; ctx.fillRect(e.x + 6, e.y, 20, 12);
+        ctx.fillStyle = "#36542d"; ctx.fillRect(e.x + 4, e.y + 12, 24, 12);
+        ctx.fillStyle = "#1c3144"; ctx.fillRect(e.x + 7, e.y + 24, 18, 8 + anim);
+    } else if (e.kind === "gotham") {
+        ctx.fillStyle = "#fff"; ctx.fillRect(e.x + 6, e.y, 20, 12);
+        ctx.fillStyle = "#6a0dad"; ctx.fillRect(e.x + 4, e.y + 12, 24, 12);
+        ctx.fillStyle = "#111"; ctx.fillRect(e.x + 8, e.y + 24, 16, 8);
+    } else if (e.kind === "tamaran") {
+        ctx.fillStyle = "#9b5de5"; ctx.beginPath(); ctx.arc(e.x + 16, e.y + 12, 12, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = "#f15bb5"; ctx.fillRect(e.x + 8, e.y + 22, 4, 8 + anim); ctx.fillRect(e.x + 20, e.y + 22, 4, 8 + anim);
+    } else if (e.kind === "fire") {
+        ctx.fillStyle = "#111"; ctx.fillRect(e.x + 6, e.y, 20, 13);
+        ctx.fillStyle = "#b80f0f"; ctx.fillRect(e.x + 4, e.y + 13, 24, 11);
+        ctx.fillStyle = "#111"; ctx.fillRect(e.x + 7, e.y + 24, 18, 8);
+    } else {
+        ctx.fillStyle = "#c56c36"; ctx.beginPath(); ctx.arc(e.x + 16, e.y + 14, 16, Math.PI, 0); ctx.lineTo(e.x + 32, e.y + 22); ctx.lineTo(e.x, e.y + 22); ctx.fill();
+        ctx.fillStyle = "#222"; ctx.fillRect(e.x + 3, e.y + 28, 9, 4); ctx.fillRect(e.x + 20, e.y + 28, 9, 4);
+    }
+    ctx.restore();
+}
+
+function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    let theme = stageThemes[currentStage];
+    
+    if(!inBonusRoom) {
+        cloudAssets.forEach(c => {
+            ctx.fillStyle = "rgba(255,255,255,0.18)";
+            if (theme.type === "fire") ctx.fillStyle = "rgba(255,68,0,0.15)";
+            if (theme.type === "gotham") ctx.fillStyle = "rgba(0,170,255,0.1)";
+            ctx.beginPath(); ctx.arc(c.x, c.y, c.w / 2, 0, Math.PI * 2); ctx.fill();
+        });
+    }
+
+    ctx.save(); ctx.translate(-cameraX, 0);
+
+    platforms.forEach(p => {
+        if (p.type === "ground") {
+            ctx.fillStyle = inBonusRoom ? "#2c3e50" : theme.ground; ctx.fillRect(p.x, p.y, p.width, p.height);
+            ctx.fillStyle = inBonusRoom ? "#34495e" : theme.topGround; ctx.fillRect(p.x, p.y, p.width, 10);
+        } else if (p.type === "pipe") {
+            ctx.fillStyle = "#00aa00"; ctx.fillRect(p.x, p.y, p.width, p.height);
+            ctx.strokeStyle = "#000"; ctx.strokeRect(p.x, p.y, p.width, p.height);
+        } else if (p.type === "secretPipe") {
+            ctx.fillStyle = "#f1c40f"; ctx.fillRect(p.x, p.y, p.width, p.height);
+            ctx.strokeStyle = "#fff"; ctx.strokeRect(p.x, p.y, p.width, p.height);
+            if (Math.floor(animationTimer / 15) % 2 === 0) { ctx.fillStyle = "#00ffff"; ctx.font = "9px Arial"; ctx.fillText("▼ ENTER", p.x - 2, p.y - 8); }
+        } else if (p.type === "exitPipe") {
+            ctx.fillStyle = "#e74c3c"; ctx.fillRect(p.x, p.y, p.width, p.height);
+            ctx.strokeStyle = "#fff"; ctx.strokeRect(p.x, p.y, p.width, p.height);
+            if (Math.floor(animationTimer / 15) % 2 === 0) { ctx.fillStyle = "#ffff00"; ctx.font = "9px Arial"; ctx.fillText("▼ EXIT", p.x, p.y - 8); }
+        } else if (p.type === "brick") {
+            ctx.fillStyle = inBonusRoom ? "#1a252f" : theme.brick; ctx.fillRect(p.x, p.y, p.width, p.height);
+            ctx.strokeStyle = "#000"; ctx.strokeRect(p.x, p.y, p.width, p.height);
+        } else if (p.type === "solidBlock") {
+            ctx.fillStyle = "#7f8c8d"; ctx.fillRect(p.x, p.y, p.width, p.height);
+            ctx.strokeStyle = "#fff"; ctx.strokeRect(p.x, p.y, p.width, p.height);
+        } else if (p.type === "mystery") {
+            ctx.fillStyle = "#fcb42c"; ctx.fillRect(p.x, p.y, p.width, p.height);
+            ctx.fillStyle = "#fff"; ctx.font = "bold 18px Arial"; ctx.fillText("?", p.x + 11, p.y + 23);
+        } else if (p.type === "emptyMystery") {
+            ctx.fillStyle = "#555555"; ctx.fillRect(p.x, p.y, p.width, p.height);
+        }
+    });
+
+    coins.forEach(c => { ctx.fillStyle = "#ffff00"; ctx.beginPath(); ctx.arc(c.x + 8, c.y + 8, 7, 0, Math.PI * 2); ctx.fill(); });
+
+    projectiles.forEach(f => {
+        ctx.fillStyle = f.col; ctx.beginPath();
+        if (f.type === "batarang") ctx.fillRect(f.x - 7, f.y - 3, 14, 6);
+        else ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+        ctx.fill();
+    });
+
+    if(!inBonusRoom && currentStage !== 10) {
+        ctx.fillStyle = "#fff"; ctx.fillRect(flagPole.x, flagPole.y, flagPole.width, flagPole.height);
+        ctx.fillStyle = "#ff3300"; ctx.beginPath(); ctx.moveTo(flagPole.x - 22, flagPole.y + 20); ctx.lineTo(flagPole.x, flagPole.y + 5); ctx.lineTo(flagPole.x, flagPole.y + 35); ctx.fill();
+    }
+
+    enemies.forEach(e => drawCustomEnemy(ctx, e));
+
+    // DRAW BOS UNIK YANG SEDANG AKTIF
+    if (boss.active && !inBonusRoom) { drawUniqueBoss(ctx, boss); }
+    
+    // Render Tembakan Peluru Bos yang Unik
+    bossFireballs.forEach(bf => {
+        if(bf.type === "rocket") {
+            ctx.fillStyle = "#d35400"; ctx.fillRect(bf.x, bf.y, bf.width, bf.height); // Bentuk Roket besar
+            ctx.fillStyle = "#f1c40f"; ctx.fillRect(bf.x - 6, bf.y + 2, 6, bf.height - 4); // Ekor Api
+        } else if (bf.type === "card") {
+            ctx.fillStyle = "#fff"; ctx.fillRect(bf.x, bf.y, bf.width, bf.height);
+            ctx.strokeStyle = "#27ae60"; ctx.strokeRect(bf.x, bf.y, bf.width, bf.height); // Kartu Joker hijau
+        } else if (bf.type === "dagger") {
+            ctx.fillStyle = "#95a5a6"; ctx.fillRect(bf.x, bf.y + 4, bf.width, 4); // Pisau Deathstroke
+        } else {
+            ctx.fillStyle = "#ff3300"; ctx.beginPath(); ctx.arc(bf.x + bf.width/2, bf.y + bf.height/2, bf.width/2, 0, Math.PI*2); ctx.fill(); // Bola api standar
+        }
+    });
+
+    ctx.save();
+    if (player.facing === "left" && !isDying) {
+        ctx.translate(player.x + player.width/2, player.y + player.height/2); ctx.scale(-1, 1); ctx.translate(-(player.x + player.width/2), -(player.y + player.height/2));
+    }
+    drawPlayerGrid(currentSkin, player.x, player.y);
+    ctx.restore();
+
+    floatingTexts.forEach(t => { ctx.fillStyle = "#00ffff"; ctx.font = "bold 14px Arial"; ctx.fillText(t.text, t.x - 40, t.y); });
+
+    ctx.restore();
+
+    if (pipeTransitionMode !== "none") {
+        ctx.fillStyle = `rgba(0,0,0, ${ (40 - pipeTransitionTimer) / 40 })`; ctx.fillRect(0,0,canvas.width,canvas.height);
+    }
+
+    if (gameOver) { ctx.fillStyle = "rgba(0,0,0,0.85)"; ctx.fillRect(0,0,canvas.width,canvas.height); ctx.fillStyle = "#ff3333"; ctx.font = "bold 36px Arial"; ctx.fillText("GAME OVER", canvas.width/2 - 100, canvas.height/2); }
+    if (gameWon) { ctx.fillStyle = "rgba(0,0,0,0.85)"; ctx.fillRect(0,0,canvas.width,canvas.height); ctx.fillStyle = "#ffff22"; ctx.font = "bold 34px Arial"; ctx.fillText("MULTIVERSE MASTER CLEARED!", canvas.width/2 - 240, canvas.height/2); }
+}
+
+function gameLoop() { update(); draw(); requestAnimationFrame(gameLoop); }
+
+window.addEventListener("keydown", e => {
+    if (isDying || pipeTransitionMode !== "none") return;
+    if (e.code === "ArrowLeft" || e.code === "KeyA") keys.left = true;
+    if (e.code === "ArrowRight" || e.code === "KeyD") keys.right = true;
+    if (e.code === "ArrowUp" || e.code === "Space" || e.code === "KeyW") keys.up = true;
+    if (e.code === "ArrowDown" || e.code === "KeyS") keys.down = true;
+    if (e.code === "KeyF") executeActiveSkill();
+    if ((gameOver || gameWon) && (e.code === "Space" || e.code === "Enter")) { currentStage = 1; score = 0; buildLevel(); }
+});
+
+window.addEventListener("keyup", e => {
+    if (e.code === "ArrowLeft" || e.code === "KeyA") keys.left = false;
+    if (e.code === "ArrowRight" || e.code === "KeyD") keys.right = false;
+    if (e.code === "ArrowUp" || e.code === "Space" || e.code === "KeyW") keys.up = false;
+    if (e.code === "ArrowDown" || e.code === "KeyS") keys.down = false;
+});
+
+function setupMobileBtn(id, press, release) {
+    const btn = document.getElementById(id);
+    btn.addEventListener("pointerdown", (e) => { e.preventDefault(); if(!isDying && pipeTransitionMode === "none") press(); });
+    btn.addEventListener("pointerup", (e) => { e.preventDefault(); release(); });
+    btn.addEventListener("pointercancel", (e) => { e.preventDefault(); release(); });
+}
+
+setupMobileBtn("btn-left", () => keys.left = true, () => keys.left = false);
+setupMobileBtn("btn-right", () => keys.right = true, () => keys.right = false);
+setupMobileBtn("btn-jump", () => keys.up = true, () => keys.up = false);
+setupMobileBtn("btn-down", () => keys.down = true, () => keys.down = false);
+document.getElementById("btn-action").addEventListener("pointerdown", (e) => { e.preventDefault(); executeActiveSkill(); });
+
+container.addEventListener("click", () => { 
+    if (gameOver || gameWon) { currentStage = 1; score = 0; buildLevel(); }
+    if (container.requestFullscreen && !document.fullscreenElement) { container.requestFullscreen().catch(err => {}); }
+});
+
+buildLevel();
+gameLoop();
+</script>
+</body>
+</html>
+// Paste kode ini di paling bawah file lu ya bro, gak usah ubah kode lama lu sama sekali
+function bersihkanMemoriPeluru() {
+    // Bersihkan peluru player yang keluar layar
+    for (let i = projectiles.length - 1; i >= 0; i--) {
+        if (projectiles[i].x < cameraX - 100 || projectiles[i].x > cameraX + 1000) {
+            projectiles.splice(i, 1);
+        }
+    }
+    
+    // Bersihkan peluru boss yang keluar layar
+    if (typeof bossFireballs !== 'undefined') {
+        for (let j = bossFireballs.length - 1; j >= 0; j--) {
+            if (bossFireballs[j].x < cameraX - 100 || bossFireballs[j].x > cameraX + 1000) {
+                bossFireballs.splice(j, 1);
+            }
+        }
+    }
+}
